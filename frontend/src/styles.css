@@ -1,0 +1,54 @@
+@import 'tailwindcss';
+
+/*
+ * A deliberately calm, clinical palette. This app deals with a subject people are
+ * squeamish about; the visual language stays closer to a medical record than to a
+ * consumer habit tracker.
+ */
+@theme {
+  --color-ink-50: oklch(0.985 0.002 250);
+  --color-ink-100: oklch(0.967 0.003 250);
+  --color-ink-200: oklch(0.92 0.005 250);
+  --color-ink-300: oklch(0.85 0.008 250);
+  --color-ink-400: oklch(0.68 0.012 250);
+  --color-ink-500: oklch(0.55 0.015 250);
+  --color-ink-600: oklch(0.44 0.018 250);
+  --color-ink-700: oklch(0.36 0.02 250);
+  --color-ink-800: oklch(0.26 0.018 250);
+  --color-ink-900: oklch(0.19 0.015 250);
+  --color-ink-950: oklch(0.13 0.012 250);
+
+  --color-accent-50: oklch(0.96 0.03 185);
+  --color-accent-100: oklch(0.92 0.05 185);
+  --color-accent-300: oklch(0.79 0.1 185);
+  --color-accent-500: oklch(0.63 0.11 185);
+  --color-accent-600: oklch(0.55 0.1 185);
+  --color-accent-700: oklch(0.46 0.085 185);
+
+  /* Bristol bands: warm for constipated, green for normal, rose for loose. */
+  --color-band-constipated: oklch(0.72 0.13 70);
+  --color-band-normal: oklch(0.68 0.13 150);
+  --color-band-loose: oklch(0.67 0.15 20);
+}
+
+@layer base {
+  html {
+    color-scheme: light dark;
+  }
+
+  body {
+    @apply bg-ink-50 text-ink-900 antialiased;
+    font-feature-settings: 'cv02', 'cv03', 'cv04', 'cv11';
+  }
+
+  @media (prefers-color-scheme: dark) {
+    body {
+      @apply bg-ink-950 text-ink-100;
+    }
+  }
+
+  /* Keyboard focus stays clearly visible everywhere. */
+  :focus-visible {
+    @apply outline-2 outline-offset-2 outline-accent-500;
+  }
+}

@@ -1,0 +1,16 @@
+services:
+  food-diary:
+    build: .
+    restart: unless-stopped
+    ports:
+      # Reachable from this computer only. Put a reverse proxy with HTTPS in front
+      # before opening it up any further.
+      - "127.0.0.1:8080:8080"
+    volumes:
+      - data:/data
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+
+volumes:
+  data:

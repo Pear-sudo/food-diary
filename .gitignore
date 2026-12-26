@@ -1,0 +1,16 @@
+/target/
+node_modules/
+dist/
+*.tsbuildinfo
+
+# Diary data and secrets never belong in the repository.
+/data/
+*.db
+*.db-wal
+*.db-shm
+.env
+.env.*
+
+.DS_Store
+.idea/
+.vscode/
