@@ -10,7 +10,7 @@ import { Alert, Button, Card, PageHeader } from '../components/ui'
 
 export function ExportPage() {
   usePageTitle('Export')
-  const [days, setDays] = useRangeParam(30)
+  const [days, setDays] = useRangeParam('export', 30)
   const from = useMemo(() => rangeStart(days), [days])
   const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone
 

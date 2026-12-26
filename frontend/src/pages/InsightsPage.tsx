@@ -113,7 +113,7 @@ function CorrelationTable({ rows }: { rows: IngredientCorrelation[] }) {
 
 export function InsightsPage() {
   usePageTitle('Insights')
-  const [days, setDays] = useRangeParam(90)
+  const [days, setDays] = useRangeParam('insights', 90)
   const from = useMemo(() => rangeStart(days), [days])
 
   const insightsQuery = useQuery({

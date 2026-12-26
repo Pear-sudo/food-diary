@@ -44,6 +44,7 @@ function renderPage(path = '/timeline') {
 describe('TimelinePage', () => {
   beforeEach(() => {
     timeline.mockReset()
+    localStorage.clear()
   })
 
   it('groups by the day the entry happened, not the day it was logged', async () => {
@@ -99,7 +100,7 @@ describe('TimelinePage', () => {
     renderPage('/timeline?range=12345')
 
     // Falls back to the default rather than leaving nothing selected.
-    expect(await screen.findByRole('button', { name: 'All' })).toHaveAttribute(
+    expect(await screen.findByRole('button', { name: '7 days' })).toHaveAttribute(
       'aria-pressed',
       'true',
     )
@@ -110,19 +111,42 @@ describe('TimelinePage', () => {
     timeline.mockResolvedValue([])
     renderPage('/timeline')
 
-    await user.click(await screen.findByRole('button', { name: '7 days' }))
+    await user.click(await screen.findByRole('button', { name: '30 days' }))
 
-    expect(screen.getByRole('button', { name: '7 days' })).toHaveAttribute('aria-pressed', 'true')
+    expect(screen.getByRole('button', { name: '30 days' })).toHaveAttribute('aria-pressed', 'true')
     expect(timeline).toHaveBeenLastCalledWith({ from: expect.any(String) })
   })
 
-  it('defaults to showing everything so a backdated entry cannot go missing', async () => {
+  it('shows the last 7 days until told otherwise', async () => {
     timeline.mockResolvedValue([])
     renderPage()
 
-    await screen.findByRole('button', { name: 'All' })
+    expect(await screen.findByRole('button', { name: '7 days' })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    )
+    const from = new Date(timeline.mock.calls[0]![0]!.from!).getTime()
+    expect(from).toBeGreaterThan(Date.now() - 8 * 86_400_000)
+  })
+
+  it('remembers the chosen range when coming back without it in the URL', async () => {
+    const user = userEvent.setup()
+    timeline.mockResolvedValue([])
+    const { unmount } = renderPage()
+    // "All" is stored as 0, which must not be mistaken for nothing chosen.
+    await user.click(await screen.findByRole('button', { name: 'All' }))
+    unmount()
+
+    // The menu links to the plain address.
+    renderPage('/timeline')
     expect(screen.getByRole('button', { name: 'All' })).toHaveAttribute('aria-pressed', 'true')
-    // An "All" range must not send a recent cut-off.
-    expect(timeline).toHaveBeenCalledWith({ from: new Date(0).toISOString() })
+    expect(timeline).toHaveBeenLastCalledWith({ from: new Date(0).toISOString() })
+  })
+
+  it('ignores a remembered range that the picker cannot show', () => {
+    timeline.mockResolvedValue([])
+    localStorage.setItem('range:timeline', '12345')
+    renderPage()
+    expect(screen.getByRole('button', { name: '7 days' })).toHaveAttribute('aria-pressed', 'true')
   })
 })

@@ -147,10 +147,7 @@ function EventRow({ event }: { event: TimelineEvent }) {
 
 export function TimelinePage() {
   usePageTitle('Your diary')
-  // Defaults to everything: a diary is written from memory, so entries land at all
-  // sorts of dates and none of them should be hidden by a window the user did not pick.
-  // Held in the URL so a refresh does not silently reset it.
-  const [days, setDays] = useRangeParam(0)
+  const [days, setDays] = useRangeParam('timeline', 7)
   const from = useMemo(() => rangeStart(days), [days])
 
   const timelineQuery = useQuery({
