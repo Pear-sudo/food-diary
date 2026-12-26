@@ -12,7 +12,7 @@ use crate::auth::User;
 use crate::error::{ApiResult, Params};
 use crate::meals::{self, Meal};
 use crate::range::{Range, RangeParams};
-use crate::stool::{self, Band, SCALE, StoolEntry};
+use crate::stool::{self, SCALE, StoolEntry};
 use crate::symptoms::{self, SymptomEntry};
 
 /// Serialises with the entry under its own name: `{"kind": "MEAL", "meal": {...}}`.
@@ -99,6 +99,7 @@ pub struct Correlation {
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 struct Bucket {
+    /// An entry with two types is counted under each.
     bristol_type: i64,
     label: &'static str,
     count: usize,
@@ -122,7 +123,7 @@ fn percent(rate: f64) -> i64 {
 }
 
 /// For each ingredient, how often a meal containing it was followed 6 to 48 hours later
-/// by an entry outside the normal Bristol types, compared with all meals.
+/// by an entry with any type outside the normal ones, compared with all meals.
 ///
 /// A plain descriptive statistic on purpose. It says nothing about causes, and the UI
 /// says so.
@@ -137,7 +138,7 @@ pub fn analyse(conn: &Connection, user_id: &str, range: Range) -> ApiResult<Insi
     let stools = stool::in_range(conn, user_id, Range { to, ..range })?;
 
     let abnormal: Vec<Timestamp> =
-        stools.iter().filter(|s| s.band != Band::Normal).map(|s| s.occurred_at).collect();
+        stools.iter().filter(|s| s.is_abnormal()).map(|s| s.occurred_at).collect();
 
     let mut total_hits = 0;
     let mut by_ingredient: BTreeMap<&str, (usize, usize)> = BTreeMap::new();
@@ -186,7 +187,10 @@ pub fn analyse(conn: &Connection, user_id: &str, range: Range) -> ApiResult<Insi
             .map(|kind| Bucket {
                 bristol_type: kind.number,
                 label: kind.label,
-                count: stools.iter().filter(|s| s.bristol_type == kind.number).count(),
+                count: stools
+                    .iter()
+                    .filter(|s| s.bristol_types.iter().any(|t| t.number == kind.number))
+                    .count(),
             })
             .collect(),
     })

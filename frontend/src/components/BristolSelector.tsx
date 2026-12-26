@@ -91,8 +91,18 @@ const bandStyles: Record<BristolBand, { ring: string; text: string; label: strin
 
 interface Props {
   scale: BristolTypeInfo[]
-  value: number | null
-  onChange: (type: number) => void
+  /** The chosen types, in the order they were picked. */
+  value: number[]
+  onChange: (types: number[]) => void
+}
+
+const MAX_TYPES = 2
+
+/** Tapping a chosen type removes it; a third choice replaces the earlier of the two. */
+function toggle(chosen: number[], type: number): number[] {
+  return chosen.includes(type)
+    ? chosen.filter((other) => other !== type)
+    : [...chosen, type].slice(-MAX_TYPES)
 }
 
 export function BristolSelector({ scale, value, onChange }: Props) {
@@ -102,12 +112,12 @@ export function BristolSelector({ scale, value, onChange }: Props) {
       <div className="grid gap-2 sm:grid-cols-2">
         {scale.map((info) => {
           const band = bandStyles[info.band]
-          const selected = value === info.type
+          const selected = value.includes(info.type)
           return (
             <button
               key={info.type}
               type="button"
-              onClick={() => onChange(info.type)}
+              onClick={() => onChange(toggle(value, info.type))}
               aria-pressed={selected}
               className={cx(
                 'flex items-start gap-3 rounded-xl border p-3 text-left transition-colors',

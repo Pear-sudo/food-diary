@@ -17,11 +17,12 @@ September 2026.
 
 - **Meals by ingredient**, with autocomplete that tolerates typos. "Olive Oil" and
   " olive oil." are the same ingredient, and two spellings can be merged later.
-- **Bowel movements** on the standard seven-type Bristol scale, with urgency and blood.
+- **Bowel movements** on the standard seven-type Bristol scale, with urgency and blood. Pick
+  two types when it was in between or mixed.
 - **Symptoms** with a severity from 1 to 5.
 - **Timeline** of everything, ordered by when it happened rather than when you typed it.
 - **Insights**: how often each ingredient was followed, 6 to 48 hours later, by a stool
-  entry outside types 3 and 4, compared with your overall rate.
+  entry with a type other than 3 or 4, compared with your overall rate.
 - **Export** to PDF or CSV, in your own time zone.
 
 ## Run it

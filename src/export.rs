@@ -96,7 +96,10 @@ fn describe(event: &Event) -> Description {
             if stool.had_blood {
                 detail.push("blood present".to_owned());
             }
-            let summary = format!("Bristol {} — {}", stool.bristol_type, stool.bristol_label);
+            let types = &stool.bristol_types;
+            let numbers: Vec<String> = types.iter().map(|t| t.number.to_string()).collect();
+            let labels: Vec<&str> = types.iter().map(|t| t.label).collect();
+            let summary = format!("Bristol {} — {}", numbers.join(" + "), labels.join(" / "));
             ("Stool", summary, detail.join(", "), &stool.notes)
         }
         Entry::Symptom(symptom) => {
@@ -170,7 +173,7 @@ fn render_pdf(job: &Job, username: &str, events: &[Event], insights: &Insights) 
     doc.heading("Summary");
     doc.text(&format!(
         "{} meals and {} stool entries recorded. {}% of meals were followed by a stool entry \
-         outside Bristol types 3-4 within {}-{} hours.",
+         with a type outside Bristol 3-4 within {}-{} hours.",
         insights.meals_analysed,
         insights.stool_entries_analysed,
         insights.baseline_rate_percent,

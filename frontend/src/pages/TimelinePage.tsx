@@ -89,11 +89,13 @@ function EventRow({ event }: { event: TimelineEvent }) {
         {event.kind === 'STOOL' && event.stool && (
           <>
             <p className="flex flex-wrap items-center gap-2 text-sm font-medium text-ink-900 dark:text-ink-50">
-              Bristol type {event.stool.bristolType}
+              Bristol type {event.stool.bristolTypes.map((info) => info.type).join(' + ')}
               <span className="font-normal text-ink-600 dark:text-ink-300">
-                — {event.stool.bristolLabel}
+                — {event.stool.bristolTypes.map((info) => info.label).join(' / ')}
               </span>
-              <BandPill band={event.stool.band} />
+              {[...new Set(event.stool.bristolTypes.map((info) => info.band))].map((band) => (
+                <BandPill key={band} band={band} />
+              ))}
             </p>
             <p className="mt-1 text-xs text-ink-500 dark:text-ink-400">
               {[

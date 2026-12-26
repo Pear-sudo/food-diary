@@ -59,9 +59,8 @@ pub static SCALE: [BristolType; 7] = [
 pub struct StoolEntry {
     pub id: String,
     pub occurred_at: Timestamp,
-    pub bristol_type: i64,
-    pub bristol_label: &'static str,
-    pub band: Band,
+    /// One type, or two in ascending order when it was in between or mixed.
+    pub bristol_types: Vec<&'static BristolType>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub urgency: Option<i64>,
     pub had_blood: bool,
@@ -73,20 +72,28 @@ pub struct StoolEntry {
 
 impl StoolEntry {
     fn from_row(row: &Row) -> rusqlite::Result<Self> {
-        let number: i64 = row.get("bristol_type")?;
-        let info =
-            SCALE.iter().find(|t| t.number == number).ok_or(rusqlite::Error::InvalidQuery)?;
+        let numbers: [Option<i64>; 2] = [row.get("bristol_type")?, row.get("bristol_type_2")?];
+        let bristol_types = numbers
+            .into_iter()
+            .flatten()
+            .map(|n| SCALE.iter().find(|t| t.number == n).ok_or(rusqlite::Error::InvalidQuery))
+            .collect::<Result<_, _>>()?;
         Ok(Self {
             id: row.get("id")?,
             occurred_at: timestamp(row, "occurred_at")?,
-            bristol_type: number,
-            bristol_label: info.label,
-            band: info.band,
+            bristol_types,
             urgency: row.get("urgency")?,
             had_blood: row.get("had_blood")?,
             notes: row.get("notes")?,
             logged_at: timestamp(row, "created_at")?,
         })
+    }
+}
+
+impl StoolEntry {
+    /// Whether any part of it was outside the normal types.
+    pub fn is_abnormal(&self) -> bool {
+        self.bristol_types.iter().any(|t| t.band != Band::Normal)
     }
 }
 
@@ -120,7 +127,7 @@ fn find(conn: &Connection, user_id: &str, id: &str) -> ApiResult<StoolEntry> {
 #[serde(rename_all = "camelCase")]
 pub struct StoolRequest {
     occurred_at: Timestamp,
-    bristol_type: i64,
+    bristol_types: Vec<i64>,
     urgency: Option<i64>,
     #[serde(default)]
     had_blood: bool,
@@ -128,12 +135,26 @@ pub struct StoolRequest {
 }
 
 impl StoolRequest {
-    fn validate(&self) -> ApiResult<()> {
+    /// The types as stored: lowest first, with a repeated type counted once. None unless
+    /// that leaves one or two.
+    fn stored_types(&self) -> Option<(i64, Option<i64>)> {
+        let mut types = self.bristol_types.clone();
+        types.sort_unstable();
+        types.dedup();
+        match types[..] {
+            [only] => Some((only, None)),
+            [first, second] => Some((first, Some(second))),
+            _ => None,
+        }
+    }
+
+    /// Returns the types to store.
+    fn validate(&self) -> ApiResult<(i64, Option<i64>)> {
         let mut checks = Checks::default();
         checks.not_in_future(self.occurred_at, "occurredAt");
         checks.require(
-            (1..=7).contains(&self.bristol_type),
-            "bristolType",
+            self.bristol_types.iter().all(|t| (1..=7).contains(t)),
+            "bristolTypes",
             "Bristol type must be between 1 and 7",
         );
         checks.require(
@@ -142,7 +163,9 @@ impl StoolRequest {
             "Urgency must be between 1 and 5",
         );
         checks.notes(self.notes.as_deref());
-        checks.finish()
+        checks.finish()?;
+        self.stored_types()
+            .ok_or_else(|| ApiError::field("bristolTypes", "Choose one or two types"))
     }
 }
 
@@ -172,19 +195,21 @@ pub async fn create(
     user: User,
     Body(request): Body<StoolRequest>,
 ) -> ApiResult<(StatusCode, Json<StoolEntry>)> {
-    request.validate()?;
+    let (first, second) = request.validate()?;
     app.db
         .run(move |conn| {
             let id = new_id();
             conn.execute(
                 "INSERT INTO stool_entries
-                 (id, user_id, occurred_at, bristol_type, urgency, had_blood, notes, created_at)
-                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
+                 (id, user_id, occurred_at, bristol_type, bristol_type_2, urgency, had_blood,
+                  notes, created_at)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)",
                 params![
                     id,
                     user.id,
                     request.occurred_at.as_microsecond(),
-                    request.bristol_type,
+                    first,
+                    second,
                     request.urgency,
                     request.had_blood,
                     clean(request.notes),
@@ -202,17 +227,18 @@ pub async fn update(
     Path(id): Path<String>,
     Body(request): Body<StoolRequest>,
 ) -> ApiResult<Json<StoolEntry>> {
-    request.validate()?;
+    let (first, second) = request.validate()?;
     app.db
         .run(move |conn| {
             conn.execute(
-                "UPDATE stool_entries SET occurred_at = ?3, bristol_type = ?4, urgency = ?5,
-                 had_blood = ?6, notes = ?7 WHERE id = ?1 AND user_id = ?2",
+                "UPDATE stool_entries SET occurred_at = ?3, bristol_type = ?4,
+                 bristol_type_2 = ?5, urgency = ?6, had_blood = ?7, notes = ?8 WHERE id = ?1 AND user_id = ?2",
                 params![
                     id,
                     user.id,
                     request.occurred_at.as_microsecond(),
-                    request.bristol_type,
+                    first,
+                    second,
                     request.urgency,
                     request.had_blood,
                     clean(request.notes)

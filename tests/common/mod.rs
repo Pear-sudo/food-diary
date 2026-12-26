@@ -141,7 +141,7 @@ impl Server {
     }
 
     pub async fn stool(&self, token: &str, occurred_at: &str, bristol_type: i64) -> Reply {
-        let body = json!({ "occurredAt": occurred_at, "bristolType": bristol_type });
+        let body = json!({ "occurredAt": occurred_at, "bristolTypes": [bristol_type] });
         self.post("/api/stool-entries", token, body).await.expect(201)
     }
 

@@ -20,9 +20,15 @@ const barColour: Record<string, string> = {
   LOOSE: 'bg-band-loose',
 }
 
-function DistributionChart({ buckets }: { buckets: BristolDistributionBucket[] }) {
+function DistributionChart({
+  buckets,
+  entries,
+}: {
+  buckets: BristolDistributionBucket[]
+  entries: number
+}) {
   const max = Math.max(1, ...buckets.map((bucket) => bucket.count))
-  const total = buckets.reduce((sum, bucket) => sum + bucket.count, 0)
+  const counted = buckets.reduce((sum, bucket) => sum + bucket.count, 0)
 
   return (
     <div>
@@ -47,7 +53,8 @@ function DistributionChart({ buckets }: { buckets: BristolDistributionBucket[] }
         ))}
       </div>
       <p className="mt-3 text-xs text-ink-500 dark:text-ink-400">
-        {total} {total === 1 ? 'entry' : 'entries'}. Types 3 and 4 are considered normal; the
+        {entries} {entries === 1 ? 'entry' : 'entries'}
+        {counted > entries && ', with those of two types counted under both'}. Types 3 and 4 are considered normal; the
         further from the middle, the more constipated (left) or loose (right).
       </p>
     </div>
@@ -141,7 +148,7 @@ export function InsightsPage() {
               For every ingredient you have eaten at least {insights.minimumMealsForInclusion}{' '}
               times, this counts how often a meal containing it was followed, between{' '}
               {insights.windowFromHours} and {insights.windowToHours} hours later, by a stool
-              entry outside the normal types 3-4. Across all your meals that happened{' '}
+              entry with a type outside the normal 3-4. Across all your meals that happened{' '}
               {insights.baselineRatePercent}% of the time, and the last column compares each
               ingredient with that average.
             </p>
@@ -176,7 +183,10 @@ export function InsightsPage() {
               <h2 className="mb-4 text-sm font-semibold text-ink-900 dark:text-ink-50">
                 Bristol type distribution
               </h2>
-              <DistributionChart buckets={insights.bristolDistribution} />
+              <DistributionChart
+                buckets={insights.bristolDistribution}
+                entries={insights.stoolEntriesAnalysed}
+              />
             </Card>
           </div>
         </div>

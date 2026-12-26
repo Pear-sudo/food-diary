@@ -62,9 +62,8 @@ export interface BristolTypeInfo {
 export interface StoolEntry {
   id: string
   occurredAt: string
-  bristolType: number
-  bristolLabel: string
-  band: BristolBand
+  /** One type, or two in ascending order when it was in between or mixed. */
+  bristolTypes: BristolTypeInfo[]
   urgency: number | null
   hadBlood: boolean
   notes: string | null
@@ -72,7 +71,8 @@ export interface StoolEntry {
 
 export interface StoolEntryInput {
   occurredAt: string
-  bristolType: number
+  /** One or two type numbers. */
+  bristolTypes: number[]
   urgency?: number | null
   hadBlood: boolean
   notes?: string | null

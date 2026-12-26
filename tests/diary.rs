@@ -57,18 +57,68 @@ async fn a_stool_entry_can_be_corrected_and_deleted() {
     let path = format!("/api/stool-entries/{id}");
     let body = |kind: i64| {
         json!({
-            "occurredAt": "2026-04-01T09:15:00Z", "bristolType": kind,
+            "occurredAt": "2026-04-01T09:15:00Z", "bristolTypes": [kind],
             "urgency": 4, "hadBlood": true, "notes": "worse than I thought"
         })
     };
-    server.put(&path, &token, body(8)).await.expect_field_error("bristolType");
+    server.put(&path, &token, body(8)).await.expect_field_error("bristolTypes");
     server.put(&path, &token, body(6)).await.expect(200);
     let entry = server.get(&path, &token).await.expect(200).json();
-    assert_eq!(entry["bristolLabel"], "Mushy, ragged edges");
-    assert_eq!((&entry["band"], &entry["urgency"]), (&json!("LOOSE"), &json!(4)));
+    assert_eq!(entry["bristolTypes"][0]["label"], "Mushy, ragged edges");
+    assert_eq!(entry["bristolTypes"][0]["band"], "LOOSE");
+    assert_eq!(entry["urgency"], 4);
     assert_eq!(entry["hadBlood"], true);
     server.delete(&path, &token).await.expect(204);
     server.get(&path, &token).await.expect(404);
+}
+
+#[tokio::test]
+async fn a_stool_entry_can_have_two_types() {
+    let server = Server::new();
+    let token = server.user().await;
+    let body =
+        |types: Value| json!({ "occurredAt": "2026-04-01T08:00:00Z", "bristolTypes": types });
+    let numbers = |entry: Value| -> Vec<i64> {
+        let types = entry["bristolTypes"].as_array().unwrap().clone();
+        types.iter().map(|t| t["type"].as_i64().unwrap()).collect()
+    };
+
+    // The order they were picked in does not matter.
+    let created = server.post("/api/stool-entries", &token, body(json!([6, 3]))).await.expect(201);
+    let path = format!("/api/stool-entries/{}", created.id());
+    assert_eq!(numbers(created.json()), [3, 6]);
+    for (sent, stored) in [(json!([4, 5]), vec![4, 5]), (json!([2, 2]), vec![2])] {
+        server.put(&path, &token, body(sent)).await.expect(200);
+        assert_eq!(numbers(server.get(&path, &token).await.expect(200).json()), stored);
+    }
+    for invalid in [json!([]), json!([3, 4, 5]), json!([4, 8])] {
+        server.put(&path, &token, body(invalid.clone())).await.expect_field_error("bristolTypes");
+        server
+            .post("/api/stool-entries", &token, body(invalid))
+            .await
+            .expect_field_error("bristolTypes");
+    }
+}
+
+#[tokio::test]
+async fn one_abnormal_type_of_two_is_enough_for_insights() {
+    let server = Server::new();
+    let token = server.user().await;
+    server.meal(&token, "2026-03-01T08:00:00Z", &["Rice"]).await;
+    server.meal(&token, "2026-03-10T08:00:00Z", &["Rice"]).await;
+    for (at, types) in [("2026-03-02T08:00:00Z", [4, 5]), ("2026-03-11T08:00:00Z", [3, 4])] {
+        let body = json!({ "occurredAt": at, "bristolTypes": types });
+        server.post("/api/stool-entries", &token, body).await.expect(201);
+    }
+    let found = server.get(&format!("/api/insights?{RANGE}"), &token).await.expect(200).json();
+    assert_eq!(found["baselineRatePercent"], 50);
+    assert_eq!(found["stoolEntriesAnalysed"], 2);
+    let buckets = found["bristolDistribution"].as_array().unwrap();
+    let counts: Vec<_> = buckets.iter().map(|b| b["count"].as_i64().unwrap()).collect();
+    assert_eq!(counts, [0, 0, 1, 2, 1, 0, 0]);
+
+    let csv = server.get(&format!("/api/export/diary.csv?{RANGE}"), &token).await.expect(200);
+    assert!(csv.text().contains("Bristol 4 + 5 — Smooth and soft / Soft blobs"));
 }
 
 #[tokio::test]
@@ -95,8 +145,8 @@ async fn invalid_entries_are_rejected_field_by_field() {
     let token = server.user().await;
     let at = "2026-01-10T08:00:00Z";
     for kind in [0, 8] {
-        let body = json!({ "occurredAt": at, "bristolType": kind });
-        server.post("/api/stool-entries", &token, body).await.expect_field_error("bristolType");
+        let body = json!({ "occurredAt": at, "bristolTypes": [kind] });
+        server.post("/api/stool-entries", &token, body).await.expect_field_error("bristolTypes");
     }
     let body = json!({ "occurredAt": at, "symptomType": "GAS", "severity": 6 });
     server.post("/api/symptom-entries", &token, body).await.expect_field_error("severity");
@@ -131,7 +181,7 @@ async fn nothing_can_be_dated_in_the_future() {
     let server = Server::new();
     let token = server.user().await;
     let future = hours_from_now(12);
-    let stool = json!({ "occurredAt": future, "bristolType": 4 });
+    let stool = json!({ "occurredAt": future, "bristolTypes": [4] });
     let meal = json!({
         "mealType": "LUNCH", "eatenAt": future, "ingredients": [{ "name": "Rice" }]
     });
@@ -169,7 +219,7 @@ async fn the_timeline_is_ordered_by_when_things_happened() {
             ("2026-05-07T08:00:00Z", "MEAL"),
         ]
     );
-    assert_eq!(events[1]["stool"]["bristolType"], 4);
+    assert_eq!(events[1]["stool"]["bristolTypes"][0]["type"], 4);
     assert_eq!(events[1].get("meal"), None);
     let logged: Timestamp = events[0]["loggedAt"].as_str().unwrap().parse().unwrap();
     assert!(logged > "2026-05-10T19:00:00Z".parse().unwrap());
@@ -212,7 +262,7 @@ async fn entries_belong_to_one_user_only() {
     let (alice, bob) = (server.user().await, server.user().await);
     let at = "2026-04-01T08:00:00Z";
     let meal = json!({ "mealType": "SNACK", "eatenAt": at, "ingredients": [{ "name": "Rice" }] });
-    let stool = json!({ "occurredAt": at, "bristolType": 1 });
+    let stool = json!({ "occurredAt": at, "bristolTypes": [1] });
     let ill = json!({ "occurredAt": at, "symptomType": "GAS", "severity": 1 });
     let entries = [
         (format!("/api/meals/{}", server.meal(&alice, at, &["Salmon"]).await.id()), meal),

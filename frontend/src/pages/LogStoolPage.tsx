@@ -14,13 +14,15 @@ import { Alert, Button, Card, Field, Input, PageHeader, Spinner, Textarea } from
 /** Serves both /stool/new and /stool/:id/edit. */
 /** Everything the user can change, as one comparable value. */
 function snapshotOf(
-  bristolType: number | null,
+  bristolTypes: number[],
   occurredAt: string,
   urgency: string,
   hadBlood: boolean,
   notes: string,
 ): string {
-  return JSON.stringify({ bristolType, occurredAt, urgency, hadBlood, notes })
+  // Sorted, because the order they were picked in means nothing.
+  const types = [...bristolTypes].sort()
+  return JSON.stringify({ types, occurredAt, urgency, hadBlood, notes })
 }
 
 export function LogStoolPage() {
@@ -47,7 +49,7 @@ export function LogStoolPage() {
     enabled: isEdit,
   })
 
-  const [bristolType, setBristolType] = useState<number | null>(null)
+  const [bristolTypes, setBristolTypes] = useState<number[]>([])
   const [occurredAt, setOccurredAt] = useState(nowLocalInputValue())
   const [urgency, setUrgency] = useState('')
   const [hadBlood, setHadBlood] = useState(false)
@@ -60,16 +62,19 @@ export function LogStoolPage() {
   useEffect(() => {
     const entry = existing.data
     if (!entry) return
-    setBristolType(entry.bristolType)
+    const types = entry.bristolTypes.map((info) => info.type)
+    // Absent, not null, when it was never filled in.
+    const storedUrgency = entry.urgency?.toString() ?? ''
+    setBristolTypes(types)
     setOccurredAt(toLocalInputValue(new Date(entry.occurredAt)))
-    setUrgency(entry.urgency === null ? '' : String(entry.urgency))
+    setUrgency(storedUrgency)
     setHadBlood(entry.hadBlood)
     setNotes(entry.notes ?? '')
     setBaseline(
       snapshotOf(
-        entry.bristolType,
+        types,
         toLocalInputValue(new Date(entry.occurredAt)),
-        entry.urgency === null ? '' : String(entry.urgency),
+        storedUrgency,
         entry.hadBlood,
         entry.notes ?? '',
       ),
@@ -78,7 +83,7 @@ export function LogStoolPage() {
 
   // A new entry starts from its defaults.
   useEffect(() => {
-    if (!isEdit) setBaseline(snapshotOf(null, occurredAt, '', false, ''))
+    if (!isEdit) setBaseline(snapshotOf([], occurredAt, '', false, ''))
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isEdit])
 
@@ -114,7 +119,7 @@ export function LogStoolPage() {
     onError: handleApiError,
   })
 
-  const current = snapshotOf(bristolType, occurredAt, urgency, hadBlood, notes)
+  const current = snapshotOf(bristolTypes, occurredAt, urgency, hadBlood, notes)
   useUnsavedChangesWarning(baseline !== null && current !== baseline && !save.isPending)
 
   function handleSubmit(event: React.FormEvent) {
@@ -122,14 +127,14 @@ export function LogStoolPage() {
     setFormError(null)
     setFieldErrors({})
 
-    if (bristolType === null) {
+    if (bristolTypes.length === 0) {
       setFormError('Choose the type that looks closest.')
       return
     }
 
     save.mutate({
       occurredAt: fromLocalInputValue(occurredAt),
-      bristolType,
+      bristolTypes,
       urgency: urgency === '' ? null : Number(urgency),
       hadBlood,
       notes: notes.trim() || null,
@@ -157,7 +162,11 @@ export function LogStoolPage() {
         <form onSubmit={handleSubmit} className="flex flex-col gap-5">
           {formError && <Alert>{formError}</Alert>}
 
-          <Field label="Which type was it?" error={fieldErrors.bristolType}>
+          <Field
+            label="Which type was it?"
+            error={fieldErrors.bristolTypes}
+            hint="Choose two if it was in between or mixed. Tap a type again to remove it."
+          >
             {scaleQuery.isPending ? (
               <Spinner label="Loading the scale" />
             ) : scaleQuery.isError ? (
@@ -165,8 +174,8 @@ export function LogStoolPage() {
             ) : (
               <BristolSelector
                 scale={scaleQuery.data ?? []}
-                value={bristolType}
-                onChange={setBristolType}
+                value={bristolTypes}
+                onChange={setBristolTypes}
               />
             )}
           </Field>

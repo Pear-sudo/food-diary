@@ -53,9 +53,7 @@ describe('editing a logged entry', () => {
     stoolGet.mockResolvedValue({
       id: 's-1',
       occurredAt: '2026-04-01T08:00:00.000Z',
-      bristolType: 4,
-      bristolLabel: 'Smooth and soft',
-      band: 'NORMAL',
+      bristolTypes: [{ type: 4, label: 'Smooth and soft', description: '', band: 'NORMAL' }],
       urgency: null,
       hadBlood: false,
       notes: null,
@@ -63,9 +61,7 @@ describe('editing a logged entry', () => {
     stoolUpdate.mockResolvedValue({
       id: 's-1',
       occurredAt: '2026-04-01T08:00:00.000Z',
-      bristolType: 6,
-      bristolLabel: 'Mushy, ragged edges',
-      band: 'LOOSE',
+      bristolTypes: [{ type: 6, label: 'Mushy, ragged edges', description: '', band: 'LOOSE' }],
       urgency: null,
       hadBlood: true,
       notes: null,
@@ -81,6 +77,8 @@ describe('editing a logged entry', () => {
       ),
     )
 
+    // Swap it for another type.
+    await user.click(screen.getByRole('button', { name: /Type 4/ }))
     await user.click(screen.getByRole('button', { name: /Type 6/ }))
     await user.click(screen.getByLabelText(/Blood was present/i))
     await user.click(screen.getByRole('button', { name: 'Save changes' }))
@@ -88,8 +86,31 @@ describe('editing a logged entry', () => {
     await waitFor(() => expect(stoolUpdate).toHaveBeenCalledTimes(1))
     const [id, payload] = stoolUpdate.mock.calls[0]!
     expect(id).toBe('s-1')
-    expect(payload.bristolType).toBe(6)
+    expect(payload.bristolTypes).toEqual([6])
     expect(payload.hadBlood).toBe(true)
+  })
+
+  it('records two types, and a third choice replaces the earlier one', async () => {
+    const user = userEvent.setup()
+    scale.mockResolvedValue(
+      [3, 4, 6].map((type) => ({ type, label: '', description: '', band: 'NORMAL' })),
+    )
+    vi.mocked(stoolApi.create).mockResolvedValue({} as never)
+    renderAt('/stool/new', <Route path="/stool/new" element={<LogStoolPage />} />)
+
+    const button = (type: number) => screen.getByRole('button', { name: new RegExp(`Type ${type}`) })
+    await screen.findByRole('button', { name: /Type 4/ })
+    await user.click(button(4))
+    await user.click(button(3))
+    expect(button(4)).toHaveAttribute('aria-pressed', 'true')
+    expect(button(3)).toHaveAttribute('aria-pressed', 'true')
+
+    await user.click(button(6))
+    expect(button(4)).toHaveAttribute('aria-pressed', 'false')
+    await user.click(screen.getByRole('button', { name: 'Save entry' }))
+
+    await waitFor(() => expect(stoolApi.create).toHaveBeenCalledTimes(1))
+    expect(vi.mocked(stoolApi.create).mock.calls[0]![0].bristolTypes).toEqual([3, 6])
   })
 
   it('shows a stored time that is in the future instead of blanking the field', async () => {
@@ -97,9 +118,7 @@ describe('editing a logged entry', () => {
     stoolGet.mockResolvedValue({
       id: 's-future',
       occurredAt: future,
-      bristolType: 4,
-      bristolLabel: 'Smooth and soft',
-      band: 'NORMAL',
+      bristolTypes: [{ type: 4, label: 'Smooth and soft', description: '', band: 'NORMAL' }],
       urgency: null,
       hadBlood: false,
       notes: null,
@@ -121,9 +140,7 @@ describe('editing a logged entry', () => {
     stoolGet.mockResolvedValue({
       id: 's-back',
       occurredAt: '2026-04-01T08:00:00.000Z',
-      bristolType: 4,
-      bristolLabel: 'Smooth and soft',
-      band: 'NORMAL',
+      bristolTypes: [{ type: 4, label: 'Smooth and soft', description: '', band: 'NORMAL' }],
       urgency: null,
       hadBlood: false,
       notes: null,
@@ -154,9 +171,7 @@ describe('editing a logged entry', () => {
     stoolGet.mockResolvedValue({
       id: 's-2',
       occurredAt: '2026-04-01T08:00:00.000Z',
-      bristolType: 4,
-      bristolLabel: 'Smooth and soft',
-      band: 'NORMAL',
+      bristolTypes: [{ type: 4, label: 'Smooth and soft', description: '', band: 'NORMAL' }],
       urgency: null,
       hadBlood: false,
       notes: null,
@@ -184,9 +199,7 @@ describe('editing a logged entry', () => {
     stoolGet.mockResolvedValue({
       id: 's-3',
       occurredAt: '2026-04-01T08:00:00.000Z',
-      bristolType: 4,
-      bristolLabel: 'Smooth and soft',
-      band: 'NORMAL',
+      bristolTypes: [{ type: 4, label: 'Smooth and soft', description: '', band: 'NORMAL' }],
       urgency: null,
       hadBlood: false,
       notes: null,

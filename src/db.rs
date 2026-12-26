@@ -10,7 +10,10 @@ use crate::error::{ApiError, ApiResult};
 
 /// Applied in order; the position of the last one applied is SQLite's `user_version`.
 /// Never edit an entry that has shipped: append a new one.
-const MIGRATIONS: &[&str] = &[include_str!("../migrations/001_initial.sql")];
+const MIGRATIONS: &[&str] = &[
+    include_str!("../migrations/001_initial.sql"),
+    include_str!("../migrations/002_second_bristol_type.sql"),
+];
 
 type BoxError = Box<dyn std::error::Error + Send + Sync>;
 
@@ -101,4 +104,40 @@ pub fn timestamp(row: &Row, column: &str) -> rusqlite::Result<Timestamp> {
     Timestamp::from_microsecond(micros).map_err(|e| {
         rusqlite::Error::FromSqlConversionFailure(0, rusqlite::types::Type::Integer, Box::new(e))
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn an_older_diary_is_upgraded_with_its_entries_intact() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("old.db");
+        let old = Connection::open(&path).unwrap();
+        old.execute_batch(MIGRATIONS[0]).unwrap();
+        old.execute_batch(
+            "PRAGMA user_version = 1;
+             INSERT INTO users VALUES ('u', 'alice', 'hash', NULL, 1);
+             INSERT INTO stool_entries VALUES ('s', 'u', 5, 7, 3, 1, 'note', 6);",
+        )
+        .unwrap();
+        drop(old);
+
+        // Opening it twice also shows that a finished upgrade is not repeated.
+        for _ in 0..2 {
+            let db = Db::open(&path).unwrap();
+            let row = db.run_blocking(|conn| {
+                let sql = "SELECT occurred_at, bristol_type, bristol_type_2, urgency, had_blood,
+                                  notes, created_at FROM stool_entries";
+                Ok(conn.query_row(sql, [], |r| {
+                    let second: Option<i64> = r.get(2)?;
+                    let notes: String = r.get(5)?;
+                    let numbers: [i64; 5] = [r.get(0)?, r.get(1)?, r.get(3)?, r.get(4)?, r.get(6)?];
+                    Ok((numbers, second, notes))
+                })?)
+            });
+            assert_eq!(row.unwrap(), ([5, 7, 3, 1, 6], None, "note".to_owned()));
+        }
+    }
 }
