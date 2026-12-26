@@ -56,6 +56,21 @@ or nginx in front, and have it set `X-Forwarded-Proto` so that the session cooki
 marked secure. There is no limit on sign-in attempts yet, so also add rate limiting to
 the proxy before exposing it to the internet.
 
+### On a server
+
+For a Debian server that has nginx and Certbot, with the domain already pointing to it.
+Your own computer needs Rust, Node, Python and [Ansible](https://docs.ansible.com).
+
+```bash
+deploy/server.sh configure <host> <domain>   # user, service, certificate, nginx
+deploy/server.sh update <host>               # builds here and puts it online
+ssh <host> 'sudo journalctl -u food-diary | grep invite'
+```
+
+The last command shows the link for creating your account; put your domain in place of
+`localhost` and its port. This setup limits sign-in attempts. On the server, the commands
+below start with `sudo -u food-diary food-diary --db /var/lib/food-diary/food-diary.db`.
+
 ## Look after it
 
 With Docker, put `docker compose exec food-diary /food-diary` in place of `food-diary`.

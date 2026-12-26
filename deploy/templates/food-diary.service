@@ -1,0 +1,36 @@
+# Installed by deploy/playbook.yaml.
+[Unit]
+Description=Food diary
+After=network.target
+
+[Service]
+User=food-diary
+ExecStart=/usr/local/bin/food-diary serve
+Environment=FOOD_DIARY_DB=/var/lib/food-diary/food-diary.db
+Environment=FOOD_DIARY_LISTEN=127.0.0.1:{{ app_port }}
+Restart=always
+RestartSec=2
+MemoryMax=256M
+
+# It may write to its data folder and nothing else.
+StateDirectory=food-diary
+StateDirectoryMode=0700
+UMask=0077
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+ProtectControlGroups=yes
+ProtectKernelModules=yes
+ProtectKernelTunables=yes
+SystemCallFilter=@system-service
+
+# nginx is its only visitor, and it never connects out.
+RestrictAddressFamilies=AF_INET
+IPAddressDeny=any
+IPAddressAllow=localhost
+
+[Install]
+WantedBy=multi-user.target

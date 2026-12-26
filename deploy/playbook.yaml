@@ -1,0 +1,44 @@
+# What the food diary needs on a Debian server that already has nginx and Certbot. Safe to run again at any
+# time: it changes only what differs. Run it with `deploy/server.sh configure <host> <domain>`.
+- hosts: all
+  become: true
+  vars:
+    app_port: 3001
+
+  handlers:
+    - name: reload nginx
+      service: { name: nginx, state: reloaded }
+    - name: restart food diary
+      # Fails on a new server, where the program is only installed by the first update.
+      systemd_service: { name: food-diary, state: restarted, daemon_reload: true }
+      failed_when: false
+
+  tasks:
+    - name: Create the user that runs the food diary
+      user: { name: food-diary, system: true, home: /var/lib/food-diary, create_home: false, shell: /usr/sbin/nologin }
+
+    - name: Run the food diary as a service
+      template: { src: food-diary.service, dest: /etc/systemd/system/food-diary.service }
+      notify: restart food diary
+
+    - name: Get the certificate, which then renews itself (the domain must already lead here)
+      command: >
+        certbot certonly --nginx --non-interactive --agree-tos --register-unsafely-without-email
+        -d {{ domain }} --deploy-hook "systemctl reload nginx"
+      args: { creates: "/etc/letsencrypt/live/{{ domain }}/fullchain.pem" }
+
+    - name: Configure the website
+      template: { src: nginx.conf, dest: /etc/nginx/sites-available/food-diary }
+      notify: reload nginx
+
+    - name: Switch the website on
+      file:
+        src: ../sites-available/food-diary
+        dest: /etc/nginx/sites-enabled/food-diary
+        state: link
+        force: "{{ ansible_check_mode }}" # In a dry run the file it leads to doesn't exist yet.
+      notify: reload nginx
+
+    - name: Check the nginx settings before they are used
+      command: nginx -t
+      changed_when: false
