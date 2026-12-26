@@ -1,0 +1,57 @@
+# Runs on every push: all the tests, and the Docker setup as the README describes it.
+name: Check
+on:
+  push: { branches: [main] }
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  backend:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - run: rustup update stable --no-self-update && rustup default stable
+      - run: cargo fmt --check
+      - run: cargo clippy --all-targets --locked -- -D warnings
+      - run: cargo test --locked
+
+  frontend:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run: { working-directory: frontend }
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with: { node-version: 24 }
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm run build
+
+  docker:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - run: docker compose up -d
+      - name: Sign up, log an entry, and find it again after a restart
+        run: |
+          site=http://localhost:8080
+          curl -fs --retry 20 --retry-delay 1 --retry-all-errors "$site/" | grep -q '<div id="root">'
+          diary() { docker compose exec -T food-diary /food-diary "$@"; }
+          send() { curl -fsS -b jar -c jar -H 'Content-Type: application/json' -d "$2" "$site$1"; }
+
+          code=$(diary invite new | sed -n 1p)
+          send /api/auth/register "{\"username\":\"visitor\",\"password\":\"made-up-password\",\"inviteCode\":\"$code\"}"
+          send /api/stool-entries '{"occurredAt":"2026-01-10T08:00:00Z","bristolTypes":[3,4]}'
+          diary backup /data/copy.db
+
+          docker compose up -d --force-recreate
+          curl -fsS --retry 20 --retry-delay 1 --retry-all-errors -b jar \
+            "$site/api/timeline?from=2026-01-01T00:00:00Z" | grep -q 'Smooth and soft'
+      - if: failure()
+        run: docker compose logs
