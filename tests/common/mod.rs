@@ -8,7 +8,7 @@ use axum::body::{Body, Bytes};
 use axum::extract::connect_info::MockConnectInfo;
 use axum::http::{HeaderMap, Request, StatusCode, header};
 use food_diary::db::Db;
-use food_diary::{App, invites, router};
+use food_diary::{App, Settings, invites, router};
 use http_body_util::BodyExt;
 use serde_json::{Value, json};
 use tempfile::TempDir;
@@ -68,13 +68,13 @@ impl Reply {
 
 impl Server {
     pub fn new() -> Self {
-        Self::with_signup(false)
+        Self::with(Settings::default())
     }
 
-    pub fn with_signup(open: bool) -> Self {
+    pub fn with(settings: Settings) -> Self {
         let dir = tempfile::tempdir().unwrap();
         let db = Db::open(&dir.path().join("test.db")).unwrap();
-        let router = router(App::new(db.clone(), open))
+        let router = router(App::new(db.clone(), settings))
             .layer(MockConnectInfo(SocketAddr::from(([127, 0, 0, 1], 50000))));
         Self { db, dir, router, users: AtomicUsize::new(0) }
     }

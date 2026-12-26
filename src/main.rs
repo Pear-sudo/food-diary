@@ -1,10 +1,11 @@
 use std::error::Error;
 use std::net::SocketAddr;
 use std::path::PathBuf;
+use std::time::Duration;
 
 use clap::{Parser, Subcommand};
 use food_diary::db::Db;
-use food_diary::{App, auth, invites, router};
+use food_diary::{App, Settings, auth, demo, invites, router};
 use jiff::{SignedDuration, Timestamp};
 use tokio::net::TcpListener;
 
@@ -29,6 +30,9 @@ enum Command {
         /// Let anyone who can reach the server create an account.
         #[arg(long, env = "FOOD_DIARY_OPEN_SIGNUP")]
         open_signup: bool,
+        /// Offer a demo with sample data, in an account that is deleted after a day.
+        #[arg(long, env = "FOOD_DIARY_DEMO")]
+        demo: bool,
     },
     /// Manage the codes that let other people create an account.
     #[command(subcommand)]
@@ -68,7 +72,9 @@ async fn main() -> Result<(), Box<dyn Error + Send + Sync>> {
     let db = Db::open(&cli.db).map_err(|e| format!("cannot open {}: {e}", cli.db.display()))?;
 
     match cli.command {
-        Command::Serve { listen, open_signup } => serve(db, listen, open_signup).await?,
+        Command::Serve { listen, open_signup, demo } => {
+            serve(db, listen, Settings { open_signup, demo }).await?;
+        }
         Command::Invite(Invite::New { uses, days, note }) => {
             let expires = days.map(|days| {
                 let lifetime = SignedDuration::from_hours(24 * i64::from(days));
@@ -110,21 +116,32 @@ async fn main() -> Result<(), Box<dyn Error + Send + Sync>> {
 async fn serve(
     db: Db,
     listen: SocketAddr,
-    open_signup: bool,
+    settings: Settings,
 ) -> Result<(), Box<dyn Error + Send + Sync>> {
     let listener =
         TcpListener::bind(listen).await.map_err(|e| format!("cannot listen on {listen}: {e}"))?;
     let address = listener.local_addr()?;
     println!("Food diary is running on http://{address}");
     // The code itself is never printed here, because this output usually ends up in a log.
-    if !open_signup && !db.run_blocking(auth::has_users)? {
+    if !settings.open_signup && !db.run_blocking(auth::has_users)? {
         println!("There is no account yet. To create yours, run: food-diary invite new");
     }
-    let app = router(App::new(db, open_signup));
+    tokio::spawn(delete_expired_demos(db.clone()));
+    let app = router(App::new(db, settings));
     axum::serve(listener, app.into_make_service_with_connect_info::<SocketAddr>())
         .with_graceful_shutdown(shutdown())
         .await?;
     Ok(())
+}
+
+/// Also runs where the demo is off, in case it was on before.
+async fn delete_expired_demos(db: Db) {
+    let mut every = tokio::time::interval(Duration::from_secs(10 * 60));
+    loop {
+        every.tick().await;
+        // A failure is already in the log, and the next round tries again.
+        let _ = db.run(demo::delete_expired).await;
+    }
 }
 
 async fn shutdown() {

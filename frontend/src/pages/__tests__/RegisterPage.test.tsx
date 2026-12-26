@@ -35,7 +35,7 @@ function renderAt(path: string) {
 describe('RegisterPage', () => {
   beforeEach(() => {
     config.mockReset()
-    config.mockResolvedValue({ inviteRequired: true })
+    config.mockResolvedValue({ inviteRequired: true, demo: false })
     me.mockReset()
     register.mockReset()
     // Signed out: the session probe 401s, which is the normal case here.
@@ -60,7 +60,7 @@ describe('RegisterPage', () => {
 
   it('does not ask for a code when sign-up is open', async () => {
     const user = userEvent.setup()
-    config.mockResolvedValue({ inviteRequired: false })
+    config.mockResolvedValue({ inviteRequired: false, demo: false })
     register.mockResolvedValue({ id: 'u1', username: 'newcomer' })
     renderAt('/register')
 

@@ -54,6 +54,10 @@ It prints a code that works once. Nobody can sign up without a code from you.
 | `--db` | `FOOD_DIARY_DB` | `food-diary.db` |
 | `serve --listen` | `FOOD_DIARY_LISTEN` | `127.0.0.1:8080` |
 | `serve --open-signup` | `FOOD_DIARY_OPEN_SIGNUP` | off |
+| `serve --demo` | `FOOD_DIARY_DEMO` | off |
+
+The demo adds a button that gives each visitor a diary with sample data for 24 hours. It is
+meant for showing the app in public; you don't need it for your own diary.
 
 **Use HTTPS for anything beyond your own computer.** Put a reverse proxy such as Caddy
 or nginx in front, and have it set two headers: `X-Forwarded-Proto`, so that the session

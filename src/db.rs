@@ -13,6 +13,7 @@ use crate::error::{ApiError, ApiResult};
 const MIGRATIONS: &[&str] = &[
     include_str!("../migrations/001_initial.sql"),
     include_str!("../migrations/002_second_bristol_type.sql"),
+    include_str!("../migrations/003_demo_accounts.sql"),
 ];
 
 type BoxError = Box<dyn std::error::Error + Send + Sync>;

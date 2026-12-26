@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react'
 import { Link, NavLink, useNavigate } from 'react-router-dom'
 import { useAuth } from '../auth/AuthProvider'
+import { DemoNotice } from './DemoNotice'
 import { Button, cx } from './ui'
 
 const navItems = [
@@ -78,10 +79,10 @@ export function Layout({ children }: { children: ReactNode }) {
               {user ? (
                 <>
                   <span className="hidden text-sm text-ink-500 sm:inline dark:text-ink-400">
-                    {user.username}
+                    {user.demoEndsAt ? 'Demo' : user.username}
                   </span>
                   <Button variant="secondary" onClick={handleLogout}>
-                    Sign out
+                    {user.demoEndsAt ? 'Leave demo' : 'Sign out'}
                   </Button>
                 </>
               ) : (
@@ -110,6 +111,8 @@ export function Layout({ children }: { children: ReactNode }) {
           )}
         </div>
       </header>
+
+      {user?.demoEndsAt && <DemoNotice endsAt={user.demoEndsAt} />}
 
       <main className="mx-auto max-w-5xl px-4 py-8">{children}</main>
 

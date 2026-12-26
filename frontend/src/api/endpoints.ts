@@ -28,6 +28,7 @@ export const authApi = {
     api.post<User>('/api/auth/register', { username, password, inviteCode }),
   login: (username: string, password: string) =>
     api.post<User>('/api/auth/login', { username, password }),
+  startDemo: (timeZone: string) => api.post<User>('/api/auth/demo', { timeZone }),
   logout: () => api.post<void>('/api/auth/logout'),
   me: () => api.get<User>('/api/auth/me'),
 }

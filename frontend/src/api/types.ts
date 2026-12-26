@@ -4,11 +4,15 @@ export type BristolBand = 'CONSTIPATED' | 'NORMAL' | 'LOOSE'
 export interface SignupConfig {
   /** False when the server lets anyone create an account. */
   inviteRequired: boolean
+  /** True when the server offers a demo with sample data. */
+  demo: boolean
 }
 
 export interface User {
   id: string
   username: string
+  /** Only set for demo accounts, which are deleted at this time. */
+  demoEndsAt?: string
 }
 
 export interface Ingredient {

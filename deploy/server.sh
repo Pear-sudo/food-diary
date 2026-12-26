@@ -1,7 +1,7 @@
 #!/bin/sh
 # Runs the food diary on a Debian server with nginx. <host> is anything `ssh` accepts, with sudo.
-#   deploy/server.sh configure <host> <domain>   set up the server; safe to run again
-#   deploy/server.sh update    <host>            build the current code and put it online
+#   deploy/server.sh configure <host> <domain> [demo]   set up the server, with the public demo on or off
+#   deploy/server.sh update    <host>                   build the current code and put it online
 set -eu
 
 root=$(cd "$(dirname "$0")/.." && pwd)
@@ -22,7 +22,7 @@ build() {
 }
 
 configure() {
-    ansible-playbook --inventory "$1," --extra-vars "domain=$2" "$root/deploy/playbook.yaml"
+    ansible-playbook --inventory "$1," --extra-vars "domain=$2 demo=$3" "$root/deploy/playbook.yaml"
 }
 
 # Runs on the server. Copies the diary first, and puts both the old program and the copy back if the new
@@ -76,7 +76,8 @@ update() {
 }
 
 case "${1:-} $#" in
-"configure 3") configure "$2" "$3" ;;
+"configure 3") configure "$2" "$3" false ;;
+"configure 4") [ "$4" = demo ] && configure "$2" "$3" true ;;
 "update 2") update "$2" ;;
 *) sed -n '2,4s/^# //p' "$0" >&2; exit 2 ;;
 esac

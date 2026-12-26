@@ -2,12 +2,15 @@ import { useState } from 'react'
 import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom'
 import { useAuth } from '../auth/AuthProvider'
 import { ApiError } from '../api/client'
+import { useSiteConfig } from '../lib/useSiteConfig'
 import { usePageTitle } from '../lib/usePageTitle'
+import { TryDemo } from '../components/TryDemo'
 import { Alert, Button, Card, Field, Input, PageHeader } from '../components/ui'
 
 export function LoginPage() {
   usePageTitle('Sign in')
   const { user, login } = useAuth()
+  const { demo } = useSiteConfig()
   const navigate = useNavigate()
   const location = useLocation()
   const [username, setUsername] = useState('')
@@ -82,6 +85,11 @@ export function LoginPage() {
           Create one
         </Link>
       </p>
+      {demo && (
+        <div className="mt-8 border-t border-ink-200 pt-6 dark:border-ink-800">
+          <TryDemo />
+        </div>
+      )}
     </div>
   )
 }

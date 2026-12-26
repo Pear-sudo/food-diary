@@ -1,5 +1,6 @@
 pub mod auth;
 pub mod db;
+pub mod demo;
 pub mod error;
 mod export;
 mod ingredients;
@@ -14,6 +15,7 @@ mod visitor;
 mod web;
 
 use std::sync::Arc;
+use std::time::Duration;
 
 use axum::extract::DefaultBodyLimit;
 use axum::http::{HeaderName, HeaderValue, header};
@@ -26,20 +28,36 @@ use tower_http::set_header::SetResponseHeaderLayer;
 
 use db::Db;
 use error::ApiError;
-use visitor::Failures;
+use visitor::Limit;
+
+/// What the owner of a server can switch on. Everything is off by default.
+#[derive(Clone, Copy, Default)]
+pub struct Settings {
+    /// Lets anyone create an account, without an invitation code.
+    pub open_signup: bool,
+    /// Lets anyone try the diary with sample data, in an account that is deleted after a day.
+    pub demo: bool,
+}
 
 #[derive(Clone)]
 pub struct App {
     db: Db,
-    /// Lets anyone create an account, without an invitation code.
-    open_signup: bool,
+    settings: Settings,
     hashing: Arc<Semaphore>,
-    failures: Arc<Failures>,
+    wrong_passwords: Arc<Limit>,
+    demos: Arc<Limit>,
 }
 
 impl App {
-    pub fn new(db: Db, open_signup: bool) -> Self {
-        Self { db, open_signup, hashing: Arc::new(Semaphore::new(2)), failures: Arc::default() }
+    pub fn new(db: Db, settings: Settings) -> Self {
+        const MINUTE: Duration = Duration::from_secs(60);
+        Self {
+            db,
+            settings,
+            hashing: Arc::new(Semaphore::new(2)),
+            wrong_passwords: Arc::new(Limit::new(10, 15 * MINUTE)),
+            demos: Arc::new(Limit::new(10, 24 * 60 * MINUTE)),
+        }
     }
 }
 
@@ -62,6 +80,7 @@ pub fn router(app: App) -> Router {
         .route("/config", get(auth::config))
         .route("/auth/register", post(auth::register))
         .route("/auth/login", post(auth::login))
+        .route("/auth/demo", post(demo::start))
         .route("/auth/logout", post(auth::logout))
         .route("/auth/me", get(auth::me))
         .route("/ingredients", get(ingredients::autocomplete).post(ingredients::create))

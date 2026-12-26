@@ -2,14 +2,14 @@ import { useState } from 'react'
 import { Link, Navigate, useSearchParams } from 'react-router-dom'
 import { useAuth } from '../auth/AuthProvider'
 import { ApiError } from '../api/client'
-import { useInviteRequired } from '../lib/useInviteRequired'
+import { useSiteConfig } from '../lib/useSiteConfig'
 import { usePageTitle } from '../lib/usePageTitle'
 import { Alert, Button, Card, Field, Input, PageHeader } from '../components/ui'
 
 export function RegisterPage() {
   usePageTitle('Create account')
   const { user, register } = useAuth()
-  const inviteRequired = useInviteRequired()
+  const { inviteRequired } = useSiteConfig()
   const [searchParams] = useSearchParams()
 
   const [username, setUsername] = useState('')

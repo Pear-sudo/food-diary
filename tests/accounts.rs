@@ -4,7 +4,7 @@ use axum::body::Body;
 use axum::http::{Request, header};
 use common::{PASSWORD, Server};
 use food_diary::db::Db;
-use food_diary::{auth, invites};
+use food_diary::{Settings, auth, invites};
 use serde_json::json;
 
 fn login(username: &str, password: &str) -> serde_json::Value {
@@ -27,7 +27,7 @@ async fn registering_sets_a_private_cookie_that_identifies_the_user() {
 
 #[tokio::test]
 async fn the_cookie_is_secure_exactly_when_the_browser_used_https() {
-    let server = Server::with_signup(true);
+    let server = Server::with(Settings { open_signup: true, ..Default::default() });
     for (proto, secure) in [("https", true), ("http", false)] {
         let body = login(&format!("via-{proto}"), PASSWORD);
         let request = Request::post("/api/auth/register")
@@ -165,7 +165,7 @@ async fn registration_needs_a_known_code() {
 
 #[tokio::test]
 async fn open_signup_needs_no_code() {
-    let server = Server::with_signup(true);
+    let server = Server::with(Settings { open_signup: true, ..Default::default() });
     server.post("/api/auth/register", "", login("anyone", PASSWORD)).await.expect(200);
     assert_eq!(server.get("/api/config", "").await.json()["inviteRequired"], false);
 }

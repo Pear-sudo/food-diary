@@ -4,27 +4,43 @@ use argon2::password_hash::{PasswordHasher, PasswordVerifier};
 use axum::Json;
 use axum::extract::{FromRequestParts, State};
 use axum::http::request::Parts;
-use axum::http::{HeaderMap, StatusCode, header};
+use axum::http::{HeaderMap, Method, StatusCode, header};
 use axum::response::{IntoResponse, Response};
-use rusqlite::{Connection, OptionalExtension, params};
+use jiff::{SignedDuration, Timestamp};
+use rusqlite::{Connection, OptionalExtension, Row, params};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
 use crate::App;
-use crate::db::{new_id, now};
+use crate::db::{new_id, now, timestamp};
 use crate::error::{ApiError, ApiResult, Body, Checks};
-use crate::invites;
 use crate::visitor::Visitor;
+use crate::{demo, invites};
 
 const COOKIE: &str = "fd_session";
-const SESSION_SECONDS: i64 = 30 * 24 * 60 * 60;
+const SESSION: SignedDuration = SignedDuration::from_hours(30 * 24);
 
 /// The signed-in account. Taking this as a handler argument is what makes a route
 /// require a session, and the only way a handler learns whose data to touch.
 #[derive(Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct User {
     pub id: String,
     pub username: String,
+    /// Only demo accounts end.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub demo_ends_at: Option<Timestamp>,
+}
+
+impl User {
+    fn from_row(row: &Row) -> rusqlite::Result<Self> {
+        let ends: Option<i64> = row.get("expires_at")?;
+        Ok(Self {
+            id: row.get("id")?,
+            username: row.get("username")?,
+            demo_ends_at: ends.map(|_| timestamp(row, "expires_at")).transpose()?,
+        })
+    }
 }
 
 impl FromRequestParts<App> for User {
@@ -33,19 +49,25 @@ impl FromRequestParts<App> for User {
     async fn from_request_parts(parts: &mut Parts, app: &App) -> ApiResult<Self> {
         let denied = || ApiError::unauthorized("Please sign in.");
         let hash = Sha256::digest(token(&parts.headers).ok_or_else(denied)?).to_vec();
+        let adds = matches!(parts.method, Method::POST | Method::PUT | Method::PATCH);
         app.db
             .run(move |conn| {
-                Ok(conn
+                let user = conn
                     .query_row(
-                        "SELECT u.id, u.username FROM sessions s JOIN users u ON u.id = s.user_id
+                        "SELECT u.id, u.username, u.expires_at
+                         FROM sessions s JOIN users u ON u.id = s.user_id
                          WHERE s.token_hash = ?1 AND s.expires_at > ?2",
                         params![hash, now()],
-                        |row| Ok(User { id: row.get(0)?, username: row.get(1)? }),
+                        User::from_row,
                     )
-                    .optional()?)
+                    .optional()?
+                    .ok_or_else(denied)?;
+                if adds && user.demo_ends_at.is_some() {
+                    demo::ensure_space(conn, &user.id)?;
+                }
+                Ok(user)
             })
-            .await?
-            .ok_or_else(denied)
+            .await
     }
 }
 
@@ -71,7 +93,11 @@ fn cookie(headers: &HeaderMap, value: &str, max_age: i64) -> String {
     format!("{COOKIE}={value}; Path=/; Max-Age={max_age}; HttpOnly; SameSite=Lax{secure}")
 }
 
-fn start_session(conn: &Connection, user_id: &str) -> ApiResult<String> {
+pub fn start_session(
+    conn: &Connection,
+    user_id: &str,
+    lifetime: SignedDuration,
+) -> ApiResult<String> {
     let mut bytes = [0u8; 32];
     getrandom::fill(&mut bytes).map_err(ApiError::internal)?;
     let token: String = bytes.iter().map(|b| format!("{b:02x}")).collect();
@@ -79,13 +105,19 @@ fn start_session(conn: &Connection, user_id: &str) -> ApiResult<String> {
     conn.execute("DELETE FROM sessions WHERE expires_at <= ?1", [now])?;
     conn.execute(
         "INSERT INTO sessions (token_hash, user_id, expires_at) VALUES (?1, ?2, ?3)",
-        params![Sha256::digest(&token).to_vec(), user_id, now + SESSION_SECONDS * 1_000_000],
+        params![Sha256::digest(&token).to_vec(), user_id, now + lifetime.as_micros() as i64],
     )?;
     Ok(token)
 }
 
-fn signed_in(headers: &HeaderMap, user: User, token: &str) -> Response {
-    ([(header::SET_COOKIE, cookie(headers, token, SESSION_SECONDS))], Json(user)).into_response()
+pub fn signed_in(
+    headers: &HeaderMap,
+    user: User,
+    token: &str,
+    lifetime: SignedDuration,
+) -> Response {
+    let cookie = cookie(headers, token, lifetime.as_secs());
+    ([(header::SET_COOKIE, cookie)], Json(user)).into_response()
 }
 
 pub fn hash_password(password: &str) -> ApiResult<String> {
@@ -121,11 +153,12 @@ async fn hashing<T: Send + 'static>(
 #[serde(rename_all = "camelCase")]
 pub struct SignupConfig {
     invite_required: bool,
+    demo: bool,
 }
 
-/// Public: tells the sign-up form whether to ask for a code.
+/// Public: tells the website whether to ask for a code and whether to offer the demo.
 pub async fn config(State(app): State<App>) -> Json<SignupConfig> {
-    Json(SignupConfig { invite_required: !app.open_signup })
+    Json(SignupConfig { invite_required: !app.settings.open_signup, demo: app.settings.demo })
 }
 
 #[derive(Deserialize)]
@@ -162,14 +195,14 @@ pub async fn register(
         "password",
         "Password must be 8-128 characters",
     );
-    if !app.open_signup {
+    if !app.settings.open_signup {
         checks.require(!invite.trim().is_empty(), "inviteCode", "An invitation code is required");
     }
     checks.finish()?;
 
     // The code is checked before anything expensive, and before the username, so that
     // a stranger without one can neither burn CPU nor learn which names exist.
-    let invite = (!app.open_signup).then(|| invites::normalize(&invite));
+    let invite = (!app.settings.open_signup).then(|| invites::normalize(&invite));
     let username = username.to_lowercase();
     let (code, name) = (invite.clone(), username.clone());
     app.db
@@ -190,17 +223,17 @@ pub async fn register(
         .run(move |conn| {
             ensure_available(conn, &username)?;
             let invite_id = invite.map(|code| invites::claim(conn, &code)).transpose()?;
-            let user = User { id: new_id(), username };
+            let user = User { id: new_id(), username, demo_ends_at: None };
             conn.execute(
                 "INSERT INTO users (id, username, password_hash, invite_code_id, created_at)
                  VALUES (?1, ?2, ?3, ?4, ?5)",
                 params![user.id, user.username, password_hash, invite_id, now()],
             )?;
-            let token = start_session(conn, &user.id)?;
+            let token = start_session(conn, &user.id, SESSION)?;
             Ok((user, token))
         })
         .await?;
-    Ok(signed_in(&headers, user, &token))
+    Ok(signed_in(&headers, user, &token, SESSION))
 }
 
 fn ensure_available(conn: &Connection, username: &str) -> ApiResult<()> {
@@ -229,7 +262,7 @@ pub async fn login(
     checks.require(!username.trim().is_empty(), "username", "Username is required");
     checks.require(!password.is_empty(), "password", "Password is required");
     checks.finish()?;
-    app.failures.attempt(visitor)?;
+    app.wrong_passwords.attempt(visitor, "Too many wrong passwords.")?;
 
     let username = username.trim().to_lowercase();
     let found = app
@@ -237,12 +270,9 @@ pub async fn login(
         .run(move |conn| {
             Ok(conn
                 .query_row(
-                    "SELECT id, username, password_hash FROM users WHERE username = ?1",
+                    "SELECT id, username, password_hash, expires_at FROM users WHERE username = ?1",
                     [username],
-                    |row| {
-                        let user = User { id: row.get(0)?, username: row.get(1)? };
-                        Ok((user, row.get::<_, String>(2)?))
-                    },
+                    |row| Ok((User::from_row(row)?, row.get::<_, String>("password_hash")?)),
                 )
                 .optional()?)
         })
@@ -265,7 +295,7 @@ pub async fn login(
     })
     .await??
     .ok_or_else(|| ApiError::unauthorized("Invalid username or password"))?;
-    app.failures.succeeded(visitor)?;
+    app.wrong_passwords.forgive(visitor)?;
 
     let user_id = user.id.clone();
     let token = app
@@ -278,10 +308,10 @@ pub async fn login(
                     [&user_id, &old, &new],
                 )?;
             }
-            start_session(conn, &user_id)
+            start_session(conn, &user_id, SESSION)
         })
         .await?;
-    Ok(signed_in(&headers, user, &token))
+    Ok(signed_in(&headers, user, &token, SESSION))
 }
 
 pub async fn logout(State(app): State<App>, headers: HeaderMap) -> ApiResult<Response> {
@@ -289,7 +319,13 @@ pub async fn logout(State(app): State<App>, headers: HeaderMap) -> ApiResult<Res
         let hash = Sha256::digest(token).to_vec();
         app.db
             .run(move |conn| {
-                conn.execute("DELETE FROM sessions WHERE token_hash = ?1", [hash])?;
+                // Nobody can return to a demo, so it goes with its session.
+                conn.execute(
+                    "DELETE FROM users WHERE expires_at IS NOT NULL
+                     AND id = (SELECT user_id FROM sessions WHERE token_hash = ?1)",
+                    [&hash],
+                )?;
+                conn.execute("DELETE FROM sessions WHERE token_hash = ?1", [&hash])?;
                 Ok(())
             })
             .await?;

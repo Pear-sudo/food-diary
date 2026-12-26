@@ -5,7 +5,7 @@ import { Spinner } from '../components/ui'
 
 /** Gate for the diary routes. Sends signed-out visitors to the login page. */
 export function RequireAuth({ children }: { children: ReactNode }) {
-  const { user, initialising } = useAuth()
+  const { user, initialising, signedOut } = useAuth()
   const location = useLocation()
 
   if (initialising) {
@@ -15,6 +15,8 @@ export function RequireAuth({ children }: { children: ReactNode }) {
       </div>
     )
   }
+
+  if (signedOut) return <Navigate to="/" replace />
 
   if (!user) {
     // Remembering where they were headed lets login send them straight back.

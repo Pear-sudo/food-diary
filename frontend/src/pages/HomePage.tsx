@@ -1,6 +1,7 @@
 import { Link, Navigate } from 'react-router-dom'
 import { useAuth } from '../auth/AuthProvider'
-import { useInviteRequired } from '../lib/useInviteRequired'
+import { TryDemo } from '../components/TryDemo'
+import { useSiteConfig } from '../lib/useSiteConfig'
 import { usePageTitle } from '../lib/usePageTitle'
 import { Button, Card } from '../components/ui'
 
@@ -22,7 +23,7 @@ const steps = [
 export function HomePage() {
   usePageTitle()
   const { user, initialising } = useAuth()
-  const inviteRequired = useInviteRequired()
+  const { inviteRequired, demo } = useSiteConfig()
 
   if (!initialising && user) {
     return <Navigate to="/timeline" replace />
@@ -43,9 +44,14 @@ export function HomePage() {
           tedious and hard to read back. This keeps the same record, structured by
           ingredient, so that patterns are actually visible at the end of a month.
         </p>
+        {demo && (
+          <div className="mt-6">
+            <TryDemo />
+          </div>
+        )}
         <div className="mt-6 flex flex-wrap gap-3">
           <Link to="/register">
-            <Button>Create an account</Button>
+            <Button variant={demo ? 'secondary' : 'primary'}>Create an account</Button>
           </Link>
           <Link to="/login">
             <Button variant="secondary">I already have one</Button>

@@ -1,4 +1,4 @@
-//! Who is asking, and how many wrong passwords came from there.
+//! Who is asking, and limits on how often they may.
 
 use std::collections::HashMap;
 use std::net::{IpAddr, Ipv6Addr, SocketAddr};
@@ -10,9 +10,6 @@ use axum::http::HeaderMap;
 use axum::http::request::Parts;
 
 use crate::error::{ApiError, ApiResult};
-
-const MAX_FAILURES: u32 = 10;
-const WINDOW: Duration = Duration::from_secs(15 * 60);
 
 /// The address a request came from. For IPv6 only the network part, because one
 /// connection usually gets a whole network of addresses to choose from.
@@ -52,31 +49,41 @@ impl<S: Send + Sync> FromRequestParts<S> for Visitor {
     }
 }
 
-/// Wrong passwords per visitor, each with the time of the first one. Kept in memory, so a
-/// restart forgets them.
-#[derive(Default)]
-pub struct Failures(Mutex<HashMap<Visitor, (u32, Instant)>>);
+/// How often each visitor may do something within a time that starts with the first attempt.
+/// Kept in memory, so a restart forgets the attempts.
+pub struct Limit {
+    max: u32,
+    window: Duration,
+    attempts: Mutex<HashMap<Visitor, (u32, Instant)>>,
+}
 
-impl Failures {
-    /// Counts the attempt as failed until `succeeded` takes it back, so that many attempts at
-    /// once cannot get past the limit while their passwords are still being checked.
-    pub fn attempt(&self, visitor: Visitor) -> ApiResult<()> {
-        let mut failures = self.0.lock().map_err(ApiError::internal)?;
-        failures.retain(|_, (_, first)| first.elapsed() < WINDOW);
-        let (count, first) = failures.entry(visitor).or_insert((0, Instant::now()));
-        if *count >= MAX_FAILURES {
-            let minutes = WINDOW.saturating_sub(first.elapsed()).as_secs().div_ceil(60).max(1);
-            let unit = if minutes == 1 { "minute" } else { "minutes" };
+impl Limit {
+    pub fn new(max: u32, window: Duration) -> Self {
+        Self { max, window, attempts: Mutex::default() }
+    }
+
+    /// Counts an attempt, or refuses it for the given reason.
+    pub fn attempt(&self, visitor: Visitor, reason: &str) -> ApiResult<()> {
+        let mut attempts = self.attempts.lock().map_err(ApiError::internal)?;
+        attempts.retain(|_, (_, first)| first.elapsed() < self.window);
+        let (count, first) = attempts.entry(visitor).or_insert((0, Instant::now()));
+        if *count >= self.max {
+            let minutes = self.window.saturating_sub(first.elapsed()).as_secs().div_ceil(60).max(1);
+            let (number, unit) =
+                if minutes > 90 { (minutes.div_ceil(60), "hour") } else { (minutes, "minute") };
+            let plural = if number == 1 { "" } else { "s" };
             return Err(ApiError::too_many_requests(format!(
-                "Too many wrong passwords. Please try again in {minutes} {unit}."
+                "{reason} Please try again in {number} {unit}{plural}."
             )));
         }
         *count += 1;
         Ok(())
     }
 
-    pub fn succeeded(&self, visitor: Visitor) -> ApiResult<()> {
-        if let Some((count, _)) = self.0.lock().map_err(ApiError::internal)?.get_mut(&visitor) {
+    /// Takes one attempt back, because it should not count after all.
+    pub fn forgive(&self, visitor: Visitor) -> ApiResult<()> {
+        let mut attempts = self.attempts.lock().map_err(ApiError::internal)?;
+        if let Some((count, _)) = attempts.get_mut(&visitor) {
             *count = count.saturating_sub(1);
         }
         Ok(())

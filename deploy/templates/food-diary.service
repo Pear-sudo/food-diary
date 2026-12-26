@@ -8,6 +8,9 @@ User=food-diary
 ExecStart=/usr/local/bin/food-diary serve
 Environment=FOOD_DIARY_DB=/var/lib/food-diary/food-diary.db
 Environment=FOOD_DIARY_LISTEN=127.0.0.1:{{ app_port }}
+{% if demo | bool %}
+Environment=FOOD_DIARY_DEMO=true
+{% endif %}
 Restart=always
 RestartSec=2
 MemoryMax=256M
