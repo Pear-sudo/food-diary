@@ -25,20 +25,54 @@ configure() {
     ansible-playbook --inventory "$1," --extra-vars "domain=$2" "$root/deploy/playbook.yaml"
 }
 
-# 3001 is the port in playbook.yaml.
+# Runs on the server. Copies the diary first, and puts both the old program and the copy back if the new
+# version doesn't answer. The diary is stopped meanwhile, so no entry can get lost.
+replace='set -eu
+    program=/usr/local/bin/food-diary
+    db=/var/lib/food-diary/food-diary.db
+    copy=/var/lib/food-diary/before-update.db
+
+    start() {
+        sudo systemctl enable --quiet food-diary && sudo systemctl start food-diary
+        address=$(systemctl show food-diary -p Environment | grep -o "FOOD_DIARY_LISTEN=[^ ]*" | cut -d= -f2)
+        for i in 1 2 3 4 5 6 7 8 9 10; do
+            curl -fs -o /dev/null "http://$address/api/health" && return
+            sleep 1
+        done
+        return 1
+    }
+
+    sudo install -m 755 /tmp/food-diary.new $program.new && rm /tmp/food-diary.new
+    if ! sudo test -e $db; then
+        sudo mv $program.new $program
+        start && echo "Online." && exit
+        sudo journalctl -u food-diary -n 20 --no-pager >&2
+        exit 1
+    fi
+
+    sudo systemctl stop food-diary
+    sudo rm -f $copy
+    if ! sudo -u food-diary $program --db $db backup $copy; then
+        sudo systemctl start food-diary
+        echo "Nothing was changed, because the diary could not be copied." >&2
+        exit 1
+    fi
+    sudo cp -p $program $program.previous
+    sudo mv $program.new $program
+    start && echo "Online." && exit
+
+    sudo journalctl -u food-diary -n 20 --no-pager >&2
+    sudo systemctl stop food-diary
+    sudo mv $program.previous $program
+    sudo rm -f $db-wal $db-shm
+    sudo -u food-diary cp $copy $db
+    start && echo "The new version did not start, so the previous one is back." >&2
+    exit 1'
+
 update() {
     build "$(ssh "$1" uname -m)"
     scp -q "$root/target/$target/release/food-diary" "$1:/tmp/food-diary.new"
-    ssh "$1" 'set -e
-        sudo install -m 755 /tmp/food-diary.new /usr/local/bin/food-diary.new && rm /tmp/food-diary.new
-        sudo mv /usr/local/bin/food-diary.new /usr/local/bin/food-diary
-        sudo systemctl enable --quiet food-diary && sudo systemctl restart food-diary
-        for i in 1 2 3 4 5 6 7 8 9 10; do
-            curl -fs -o /dev/null http://127.0.0.1:3001/api/health && echo "Online." && exit 0
-            sleep 1
-        done
-        sudo journalctl -u food-diary -n 20 --no-pager >&2
-        exit 1'
+    ssh "$1" "$replace"
 }
 
 case "${1:-} $#" in
