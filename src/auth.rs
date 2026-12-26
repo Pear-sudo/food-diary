@@ -92,7 +92,16 @@ pub fn hash_password(password: &str) -> ApiResult<String> {
     Ok(hash.to_string())
 }
 
+/// Accounts brought over from the Kotlin version have bcrypt hashes, which are replaced
+/// at the next sign-in.
+fn is_legacy(hash: &str) -> bool {
+    hash.starts_with("$2")
+}
+
 fn verify_password(password: &str, hash: &str) -> bool {
+    if is_legacy(hash) {
+        return bcrypt::verify(password, hash).unwrap_or(false);
+    }
     PasswordHash::new(hash)
         .is_ok_and(|parsed| Argon2::default().verify_password(password.as_bytes(), &parsed).is_ok())
 }
@@ -236,20 +245,38 @@ pub async fn login(
         })
         .await?;
 
-    let user = hashing(&app, move || match found {
-        Some((user, hash)) => verify_password(&password, &hash).then_some(user),
-        None => {
-            // Do the same work anyway, so that response time does not reveal which
-            // usernames exist.
-            let _ = hash_password(&password);
-            None
+    let (user, upgrade) = hashing(&app, move || -> ApiResult<_> {
+        match found {
+            Some((user, hash)) if verify_password(&password, &hash) => {
+                let upgrade = is_legacy(&hash).then(|| hash_password(&password)).transpose()?;
+                Ok(Some((user, upgrade.map(|new| (hash, new)))))
+            }
+            Some(_) => Ok(None),
+            None => {
+                // Do the same work anyway, so that response time does not reveal which
+                // usernames exist.
+                hash_password(&password)?;
+                Ok(None)
+            }
         }
     })
-    .await?
+    .await??
     .ok_or_else(|| ApiError::unauthorized("Invalid username or password"))?;
 
     let user_id = user.id.clone();
-    let token = app.db.run(move |conn| start_session(conn, &user_id)).await?;
+    let token = app
+        .db
+        .run(move |conn| {
+            if let Some((old, new)) = upgrade {
+                // Only if unchanged, so this cannot undo a reset made in the meantime.
+                conn.execute(
+                    "UPDATE users SET password_hash = ?3 WHERE id = ?1 AND password_hash = ?2",
+                    [&user_id, &old, &new],
+                )?;
+            }
+            start_session(conn, &user_id)
+        })
+        .await?;
     Ok(signed_in(&headers, user, &token))
 }
 

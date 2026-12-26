@@ -58,6 +58,33 @@ async fn login_needs_the_right_password() {
 }
 
 #[tokio::test]
+async fn a_bcrypt_password_still_works_and_is_upgraded_on_sign_in() {
+    let server = Server::new();
+    server.register("veteran", &server.invite(1)).await.expect(200);
+    // "password1234", in the $2a$ form Spring Security writes.
+    let old =
+        bcrypt::hash_with_result(PASSWORD, 4).unwrap().format_for_version(bcrypt::Version::TwoA);
+    server
+        .db
+        .run_blocking(|conn| Ok(conn.execute("UPDATE users SET password_hash = ?1", [&old])?))
+        .unwrap();
+    let stored = || {
+        let sql = "SELECT password_hash FROM users";
+        server
+            .db
+            .run_blocking(|conn| Ok(conn.query_row(sql, [], |r| r.get::<_, String>(0))?))
+            .unwrap()
+    };
+
+    server.post("/api/auth/login", "", login("veteran", "wrong-password")).await.expect(401);
+    assert_eq!(stored(), old);
+    server.post("/api/auth/login", "", login("veteran", PASSWORD)).await.expect(200);
+    assert!(stored().starts_with("$argon2id$"));
+    server.post("/api/auth/login", "", login("veteran", PASSWORD)).await.expect(200);
+    server.post("/api/auth/login", "", login("veteran", "wrong-password")).await.expect(401);
+}
+
+#[tokio::test]
 async fn logging_out_ends_the_session_on_the_server() {
     let server = Server::new();
     let token = server.user().await;
