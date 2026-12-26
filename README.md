@@ -127,3 +127,11 @@ cargo clippy --all-targets
 
 Each backend test gets its own database, so none needs Docker. Schema changes go in a new
 file in `migrations/`, listed in `src/db.rs`.
+
+## License
+
+Copyright © 2026 Pear-sudo. Licensed under the [GNU AGPL, version 3](LICENSE). You are free
+to use, change and share it. If you let others use a changed version, including over a
+network, you must offer them its source under the same license.
+
+For other licensing, contact [@Pear-sudo](https://github.com/Pear-sudo) by opening an issue.

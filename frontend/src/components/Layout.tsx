@@ -121,6 +121,19 @@ export function Layout({ children }: { children: ReactNode }) {
           This diary is a record-keeping tool, not a medical device. It does not diagnose
           anything — share it with your doctor rather than acting on it alone.
         </p>
+        {/* The AGPL entitles everyone using a hosted copy to its source, so a modified
+            copy must link to its own. */}
+        <p className="mt-2 text-xs text-ink-500 dark:text-ink-400">
+          <a
+            href="https://github.com/Pear-sudo/food-diary"
+            target="_blank"
+            rel="noreferrer"
+            className="underline hover:text-ink-800 dark:hover:text-ink-100"
+          >
+            Source code
+          </a>{' '}
+          under the AGPL-3.0 license.
+        </p>
       </footer>
     </div>
   )
