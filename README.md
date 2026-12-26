@@ -56,9 +56,9 @@ It prints a code that works once. Nobody can sign up without a code from you.
 | `serve --open-signup` | `FOOD_DIARY_OPEN_SIGNUP` | off |
 
 **Use HTTPS for anything beyond your own computer.** Put a reverse proxy such as Caddy
-or nginx in front, and have it set `X-Forwarded-Proto` so that the session cookie is
-marked secure. There is no limit on sign-in attempts yet, so also add rate limiting to
-the proxy before exposing it to the internet.
+or nginx in front, and have it set two headers: `X-Forwarded-Proto`, so that the session
+cookie is marked secure, and `X-Forwarded-For`, so that the limit on wrong passwords
+applies to each visitor. Without the second one, a stranger's guesses block you too.
 
 ### On a server
 
@@ -70,7 +70,7 @@ deploy/server.sh configure <host> <domain>   # user, service, certificate, nginx
 deploy/server.sh update <host>               # builds here and puts it online
 ```
 
-This setup limits sign-in attempts. On the server, the commands above and below start with
+On the server, the commands above and below start with
 `sudo -u food-diary food-diary --db /var/lib/food-diary/food-diary.db`.
 
 ## Look after it
@@ -97,6 +97,7 @@ entries may still be in the `-wal` file.
 - Whoever runs the server can read every diary on it. Accounts are only separated from
   each other.
 - Deleted entries are overwritten in the file, but remain in earlier backups.
+- After 10 wrong passwords within 15 minutes, an address has to wait before trying again.
 - Passwords are stored as Argon2id hashes and session tokens as SHA-256 hashes.
 - Requests are not logged. A reverse proxy may keep its own logs.
 
@@ -104,8 +105,8 @@ entries may still be in the `-wal` file.
 
 - The PDF covers Western European characters. Others appear as "?", with a note saying
   so; the CSV is always complete.
-- Not built yet: changing a password or deleting an account from within the app, limits
-  on sign-in attempts, and encryption.
+- Not built yet: changing a password or deleting an account from within the app, and
+  encryption.
 
 ## Development
 

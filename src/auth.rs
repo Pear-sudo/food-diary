@@ -14,6 +14,7 @@ use crate::App;
 use crate::db::{new_id, now};
 use crate::error::{ApiError, ApiResult, Body, Checks};
 use crate::invites;
+use crate::visitor::Visitor;
 
 const COOKIE: &str = "fd_session";
 const SESSION_SECONDS: i64 = 30 * 24 * 60 * 60;
@@ -219,6 +220,7 @@ pub struct LoginRequest {
 
 pub async fn login(
     State(app): State<App>,
+    visitor: Visitor,
     headers: HeaderMap,
     Body(request): Body<LoginRequest>,
 ) -> ApiResult<Response> {
@@ -227,6 +229,7 @@ pub async fn login(
     checks.require(!username.trim().is_empty(), "username", "Username is required");
     checks.require(!password.is_empty(), "password", "Password is required");
     checks.finish()?;
+    app.failures.attempt(visitor)?;
 
     let username = username.trim().to_lowercase();
     let found = app
@@ -262,6 +265,7 @@ pub async fn login(
     })
     .await??
     .ok_or_else(|| ApiError::unauthorized("Invalid username or password"))?;
+    app.failures.succeeded(visitor)?;
 
     let user_id = user.id.clone();
     let token = app

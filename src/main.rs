@@ -120,7 +120,8 @@ async fn serve(
     if !open_signup && !db.run_blocking(auth::has_users)? {
         println!("There is no account yet. To create yours, run: food-diary invite new");
     }
-    axum::serve(listener, router(App::new(db, open_signup)))
+    let app = router(App::new(db, open_signup));
+    axum::serve(listener, app.into_make_service_with_connect_info::<SocketAddr>())
         .with_graceful_shutdown(shutdown())
         .await?;
     Ok(())

@@ -225,6 +225,35 @@ async fn a_new_diary_has_no_code_until_its_owner_creates_one() {
     assert!(server.db.run_blocking(auth::has_users).unwrap());
 }
 
+#[tokio::test]
+async fn too_many_wrong_passwords_block_only_the_address_they_came_from() {
+    let server = Server::new();
+    server.register("owner", &server.invite(1)).await.expect(200);
+    let (stranger, home) = ("203.0.113.7", "198.51.100.1");
+
+    for _ in 0..10 {
+        server.login_from(stranger, "owner", "a-wrong-guess").await.expect(401);
+    }
+    let reply = server.login_from(stranger, "owner", "a-wrong-guess").await.expect(429);
+    assert!(reply.json()["detail"].as_str().unwrap().contains("15 minutes"));
+    server.login_from(stranger, "owner", PASSWORD).await.expect(429);
+    server.login_from(home, "owner", PASSWORD).await.expect(200);
+}
+
+#[tokio::test]
+async fn right_passwords_do_not_count_and_do_not_erase_wrong_ones() {
+    let server = Server::new();
+    server.register("owner", &server.invite(1)).await.expect(200);
+    for _ in 0..9 {
+        server.login_from("203.0.113.7", "owner", "a-wrong-guess").await.expect(401);
+    }
+    for _ in 0..12 {
+        server.login_from("203.0.113.7", "owner", PASSWORD).await.expect(200);
+    }
+    server.login_from("203.0.113.7", "owner", "a-wrong-guess").await.expect(401);
+    server.login_from("203.0.113.7", "owner", PASSWORD).await.expect(429);
+}
+
 #[test]
 fn codes_avoid_ambiguous_characters() {
     let code = invites::random_code(2000).unwrap();

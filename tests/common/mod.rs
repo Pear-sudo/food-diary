@@ -1,9 +1,11 @@
 #![allow(dead_code)]
 
+use std::net::SocketAddr;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 use axum::Router;
 use axum::body::{Body, Bytes};
+use axum::extract::connect_info::MockConnectInfo;
 use axum::http::{HeaderMap, Request, StatusCode, header};
 use food_diary::db::Db;
 use food_diary::{App, invites, router};
@@ -72,7 +74,8 @@ impl Server {
     pub fn with_signup(open: bool) -> Self {
         let dir = tempfile::tempdir().unwrap();
         let db = Db::open(&dir.path().join("test.db")).unwrap();
-        let router = router(App::new(db.clone(), open));
+        let router = router(App::new(db.clone(), open))
+            .layer(MockConnectInfo(SocketAddr::from(([127, 0, 0, 1], 50000))));
         Self { db, dir, router, users: AtomicUsize::new(0) }
     }
 
@@ -96,6 +99,15 @@ impl Server {
             None => Body::empty(),
         };
         self.send(request.body(body).unwrap()).await
+    }
+
+    /// Signs in through a proxy that reports this visitor.
+    pub async fn login_from(&self, address: &str, username: &str, password: &str) -> Reply {
+        let body = json!({ "username": username, "password": password }).to_string();
+        let request = Request::post("/api/auth/login")
+            .header(header::CONTENT_TYPE, "application/json")
+            .header("x-forwarded-for", address);
+        self.send(request.body(Body::from(body)).unwrap()).await
     }
 
     pub async fn get(&self, path: &str, token: &str) -> Reply {

@@ -49,6 +49,10 @@ impl ApiError {
         Self::new(StatusCode::UNAUTHORIZED, "Unauthorized", detail)
     }
 
+    pub fn too_many_requests(detail: impl Into<String>) -> Self {
+        Self::new(StatusCode::TOO_MANY_REQUESTS, "Too many requests", detail)
+    }
+
     pub fn field(field: &str, message: &str) -> Self {
         let mut error = Self::new(StatusCode::BAD_REQUEST, "Validation failed", message);
         error.errors.insert(field.into(), message.into());

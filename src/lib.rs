@@ -10,6 +10,7 @@ mod pdf;
 mod range;
 mod stool;
 mod symptoms;
+mod visitor;
 mod web;
 
 use std::sync::Arc;
@@ -25,6 +26,7 @@ use tower_http::set_header::SetResponseHeaderLayer;
 
 use db::Db;
 use error::ApiError;
+use visitor::Failures;
 
 #[derive(Clone)]
 pub struct App {
@@ -32,11 +34,12 @@ pub struct App {
     /// Lets anyone create an account, without an invitation code.
     open_signup: bool,
     hashing: Arc<Semaphore>,
+    failures: Arc<Failures>,
 }
 
 impl App {
     pub fn new(db: Db, open_signup: bool) -> Self {
-        Self { db, open_signup, hashing: Arc::new(Semaphore::new(2)) }
+        Self { db, open_signup, hashing: Arc::new(Semaphore::new(2)), failures: Arc::default() }
     }
 }
 
