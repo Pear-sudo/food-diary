@@ -7,8 +7,6 @@ use crate::error::{ApiError, ApiResult};
 /// 0/O, 1/I/L, 5/S, 2/Z and 8/B are each reduced to at most one of the pair.
 const ALPHABET: &[u8] = b"ACDEFGHJKMNPQRTUVWXY2345679";
 
-const SETUP_NOTE: &str = "first-run setup";
-
 const USABLE: &str = "revoked_at IS NULL
     AND (expires_at IS NULL OR expires_at > ?2)
     AND (max_uses IS NULL OR uses < max_uses)";
@@ -124,25 +122,4 @@ pub fn list(conn: &Connection) -> ApiResult<Vec<Invite>> {
         })
     })?;
     Ok(rows.collect::<Result<_, _>>()?)
-}
-
-/// The code that creates the first account, or None once any account exists. Requiring
-/// it means a stranger who finds a brand-new server cannot claim it first.
-pub fn setup_code(conn: &Connection) -> ApiResult<Option<String>> {
-    let has_users: bool =
-        conn.query_row("SELECT EXISTS (SELECT 1 FROM users)", [], |row| row.get(0))?;
-    if has_users {
-        return Ok(None);
-    }
-    let existing = conn
-        .query_row(
-            "SELECT code FROM invite_codes WHERE note = ?1 AND uses = 0 AND revoked_at IS NULL",
-            [SETUP_NOTE],
-            |row| row.get(0),
-        )
-        .optional()?;
-    match existing {
-        Some(code) => Ok(Some(code)),
-        None => create(conn, Some(SETUP_NOTE), Some(1), None).map(Some),
-    }
 }

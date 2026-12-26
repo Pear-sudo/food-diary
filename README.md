@@ -31,7 +31,6 @@ With Docker:
 
 ```bash
 docker compose up -d
-docker compose logs
 ```
 
 Or build it yourself, with a current stable Rust and Node 24 or newer:
@@ -42,8 +41,13 @@ cargo build --release
 ./target/release/food-diary serve
 ```
 
-The first start prints a one-time link for creating your account. Nobody can sign up
-without that link or an invitation from you.
+Then create an invitation for your own account:
+
+```bash
+docker compose exec food-diary /food-diary invite new   # or: food-diary invite new
+```
+
+It prints a code that works once. Nobody can sign up without a code from you.
 
 | Option | Environment variable | Default |
 | --- | --- | --- |
@@ -64,12 +68,10 @@ Your own computer needs Rust, Node, Python and [Ansible](https://docs.ansible.co
 ```bash
 deploy/server.sh configure <host> <domain>   # user, service, certificate, nginx
 deploy/server.sh update <host>               # builds here and puts it online
-ssh <host> 'sudo journalctl -u food-diary | grep invite'
 ```
 
-The last command shows the link for creating your account; put your domain in place of
-`localhost` and its port. This setup limits sign-in attempts. On the server, the commands
-below start with `sudo -u food-diary food-diary --db /var/lib/food-diary/food-diary.db`.
+This setup limits sign-in attempts. On the server, the commands above and below start with
+`sudo -u food-diary food-diary --db /var/lib/food-diary/food-diary.db`.
 
 ## Look after it
 

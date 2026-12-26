@@ -116,10 +116,9 @@ async fn serve(
         TcpListener::bind(listen).await.map_err(|e| format!("cannot listen on {listen}: {e}"))?;
     let address = listener.local_addr()?;
     println!("Food diary is running on http://{address}");
-    if !open_signup && let Some(code) = db.run_blocking(invites::setup_code)? {
-        let port = address.port();
-        println!("\nCreate your account: http://localhost:{port}/register?invite={code}");
-        println!("(from another device, use its address for this server instead of localhost)\n");
+    // The code itself is never printed here, because this output usually ends up in a log.
+    if !open_signup && !db.run_blocking(auth::has_users)? {
+        println!("There is no account yet. To create yours, run: food-diary invite new");
     }
     axum::serve(listener, router(App::new(db, open_signup)))
         .with_graceful_shutdown(shutdown())

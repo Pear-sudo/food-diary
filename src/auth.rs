@@ -297,6 +297,10 @@ pub async fn me(user: User) -> Json<User> {
     Json(user)
 }
 
+pub fn has_users(conn: &Connection) -> ApiResult<bool> {
+    Ok(conn.query_row("SELECT EXISTS (SELECT 1 FROM users)", [], |row| row.get(0))?)
+}
+
 /// Sets a new password and signs the account out everywhere.
 pub fn reset_password(conn: &Connection, username: &str, password: &str) -> ApiResult<()> {
     let id: String = conn

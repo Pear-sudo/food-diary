@@ -216,13 +216,13 @@ async fn a_taken_username_does_not_use_up_the_code() {
 }
 
 #[tokio::test]
-async fn the_setup_code_is_stable_until_the_first_account_exists() {
+async fn a_new_diary_has_no_code_until_its_owner_creates_one() {
     let server = Server::new();
-    let setup = || server.db.run_blocking(invites::setup_code).unwrap();
-    let code = setup().expect("a code for a new server");
-    assert_eq!(setup().as_ref(), Some(&code));
-    server.register("owner", &code).await.expect(200);
-    assert_eq!(setup(), None);
+    assert!(server.db.run_blocking(invites::list).unwrap().is_empty());
+    assert!(!server.db.run_blocking(auth::has_users).unwrap());
+    server.register("stranger", "").await.expect_field_error("inviteCode");
+    server.register("owner", &server.invite(1)).await.expect(200);
+    assert!(server.db.run_blocking(auth::has_users).unwrap());
 }
 
 #[test]
