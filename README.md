@@ -41,13 +41,16 @@ cargo build --release
 ./target/release/food-diary serve
 ```
 
-Then create an invitation for your own account:
+Then create an invitation for your own account. If you built it yourself, do this in a
+second terminal, in the same folder:
 
 ```bash
-docker compose exec food-diary /food-diary invite new   # or: food-diary invite new
+docker compose exec food-diary /food-diary invite new   # with Docker
+./target/release/food-diary invite new                  # built yourself
 ```
 
-It prints a code that works once. Nobody can sign up without a code from you.
+It prints a code that works once. Enter it at <http://localhost:8080/register>. Nobody can
+sign up without a code from you.
 
 | Option | Environment variable | Default |
 | --- | --- | --- |
@@ -79,7 +82,8 @@ On the server, the commands above and below start with
 
 ## Look after it
 
-With Docker, put `docker compose exec food-diary /food-diary` in place of `food-diary`.
+In place of `food-diary`, use `docker compose exec food-diary /food-diary` with Docker, or
+`./target/release/food-diary` if you built it yourself.
 
 ```bash
 food-diary backup diary-2026-01-31.db    # a complete copy, safe while running

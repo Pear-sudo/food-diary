@@ -1,6 +1,6 @@
 use std::error::Error;
 use std::net::SocketAddr;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use clap::{Parser, Subcommand};
@@ -73,7 +73,7 @@ async fn main() -> Result<(), Box<dyn Error + Send + Sync>> {
 
     match cli.command {
         Command::Serve { listen, open_signup, demo } => {
-            serve(db, listen, Settings { open_signup, demo }).await?;
+            serve(db, &cli.db, listen, Settings { open_signup, demo }).await?;
         }
         Command::Invite(Invite::New { uses, days, note }) => {
             let expires = days.map(|days| {
@@ -115,6 +115,7 @@ async fn main() -> Result<(), Box<dyn Error + Send + Sync>> {
 
 async fn serve(
     db: Db,
+    path: &Path,
     listen: SocketAddr,
     settings: Settings,
 ) -> Result<(), Box<dyn Error + Send + Sync>> {
@@ -124,7 +125,11 @@ async fn serve(
     println!("Food diary is running on http://{address}");
     // The code itself is never printed here, because this output usually ends up in a log.
     if !settings.open_signup && !db.run_blocking(auth::has_users)? {
-        println!("There is no account yet. To create yours, run: food-diary invite new");
+        // As this process was started, so that the command works when copied, wherever the
+        // program and the diary are.
+        let program = std::env::args().next().unwrap_or_else(|| "food-diary".into());
+        println!("\nThere is no account yet. To create yours, run this in a second terminal:");
+        println!("  {program} --db {} invite new", path.display());
     }
     tokio::spawn(delete_expired_demos(db.clone()));
     let app = router(App::new(db, settings));
